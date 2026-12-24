@@ -80,4 +80,51 @@ class Horde_Stream_Filter_EolTest extends \PHPUnit\Framework\TestCase
         );
     }
 
+    /**
+     * @dataProvider chunksProvider
+     */
+    public function testLineBreaksAtChunkBorders($chunks, $eol, $expected)
+    {
+        $file = tempnam(sys_get_temp_dir(), 'horde_eol');
+        $fp = fopen($file, 'w');
+        stream_filter_append($fp, 'horde_eol', STREAM_FILTER_WRITE, array('eol' => $eol));
+        foreach ($chunks as $chunk) {
+            fwrite($fp, $chunk);
+        }
+        /* Data must not be held back, because the stream may be freed without
+         * being closed. */
+        unset($fp);
+
+        $result = file_get_contents($file);
+        unlink($file);
+
+        $this->assertSame($expected, $result);
+    }
+
+    public function chunksProvider()
+    {
+        return array(
+            array(array("a\r", "\nb"), "\n", "a\nb"),
+            array(array("a\r", "\nb"), "\r", "a\rb"),
+            array(array("a\r", "\nb"), "\r\n", "a\r\nb"),
+            array(array("a\r", "\nb"), '', 'ab'),
+            array(array("a\r", "\n", "\nb"), "\n", "a\n\nb"),
+            array(array("a\r", "\nb\r", "\nc"), "\r\n", "a\r\nb\r\nc"),
+            array(array("a\r", "b"), "\r\n", "a\r\nb"),
+            array(array("a\r", "\rb"), "\r\n", "a\r\n\r\nb"),
+            array(array("a\r"), "\n", "a\n"),
+            array(array("a\r"), "\r\n", "a\r\n")
+        );
+    }
+
+    public function testLineBreakAtReadChunkBorder()
+    {
+        $text = str_repeat('A', 8191);
+        $fp = fopen('php://temp', 'r+');
+        fwrite($fp, $text . "\r\nB");
+        rewind($fp);
+        stream_filter_append($fp, 'horde_eol', STREAM_FILTER_READ, array('eol' => "\n"));
+
+        $this->assertSame($text . "\nB", stream_get_contents($fp));
+    }
 }

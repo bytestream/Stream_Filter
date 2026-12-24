@@ -47,11 +47,12 @@ class Horde_Stream_Filter_Eol extends php_user_filter
     protected $_search;
 
     /**
-     * First character of a multi-character EOL.
+     * Did the previous data end with a CR? A LF at the start of the next data
+     * then belongs to the same line break.
      *
-     * @var string
+     * @var boolean
      */
-    protected $_split = null;
+    protected $_afterCr = false;
 
     /**
      * @see stream_filter_register()
@@ -72,9 +73,6 @@ class Horde_Stream_Filter_Eol extends php_user_filter
         } else {
             $this->_search = array("\r\n", "\r", "\n");
             $this->_replace = array("\n", "\n", $eol);
-            if (strlen($eol) > 1) {
-                $this->_split = $eol[0];
-            }
         }
 
         return true;
@@ -87,12 +85,12 @@ class Horde_Stream_Filter_Eol extends php_user_filter
     public function filter($in, $out, &$consumed, $closing)
     {
         while ($bucket = stream_bucket_make_writeable($in)) {
-            if (!is_null($this->_split) &&
-                ($bucket->data[$bucket->datalen - 1] == $this->_split)) {
-                $bucket->data = substr($bucket->data, 0, -1);
+            if (strlen($bucket->data)) {
+                $start = ($this->_afterCr && ($bucket->data[0] == "\n")) ? 1 : 0;
+                $this->_afterCr = (substr($bucket->data, -1) == "\r");
+                $bucket->data = str_replace($this->_search, $this->_replace, substr($bucket->data, $start));
             }
 
-            $bucket->data = str_replace($this->_search, $this->_replace, $bucket->data);
             $consumed += $bucket->datalen;
             stream_bucket_append($out, $bucket);
         }
